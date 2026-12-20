@@ -1,4 +1,4 @@
-# Licences of Schematrix Rain
+# Licences of Hop and Rain
 
 This file says which licence applies to this repository.
 

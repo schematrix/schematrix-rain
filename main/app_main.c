@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /**
  * @file app_main.c
- * @brief Schematrix Rain: two levels, one for each name of the collaboration.
+ * @brief Hop and Rain: two levels, one for each name of the collaboration.
  *
  * Level 1, Sky Hop: hold a button to charge a jump, let go to hop from box to
  * box across a blue sky, and pick up the four letters of KODE.
@@ -18,7 +18,7 @@
 #include "schematrix_art.h"
 
 /* The name on the launcher's pill and its category. */
-KODE_APP_MANIFEST("Schematrix Rain", "games");
+KODE_APP_MANIFEST("Hop and Rain", "games");
 
 /* ---- The glass ---- */
 

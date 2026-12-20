@@ -1,4 +1,4 @@
-# Schematrix Rain
+# Hop and Rain
 
 A two-level arcade game for the Kode Dot, made by Schematrix. In level 1 you hop from box to box across a blue sky and pick up the letters of KODE. In level 2 green letters fall like the rain of an old terminal, and you catch the ten letters of SCHEMATRIX in order. Finish both and the two names share one card.
 
@@ -20,7 +20,7 @@ Nothing else. No module, no card, no network.
 
 ## Using it
 
-1. Start Schematrix Rain from Apps.
+1. Start Hop and Rain from Apps.
 2. Press any button of the pad, or touch the glass, to begin.
 3. **Level 1, Sky Hop.** Hold a button, or a finger on the glass, to charge. The bar at the bottom runs up and back down. Let go to jump, and the charge at that moment is the power of the jump.
 4. **Level 2, Matrix Rain.** Move the catcher with **Left** and **Right**, or slide a finger across the glass. The letter with the mark under it is the one to catch next.
@@ -69,7 +69,7 @@ The image goes to the board's mailbox. kodeOS installs it and starts it. From an
 
 ## Credits and licence
 
-Schematrix Rain is an independent project by Schematrix.
+Hop and Rain is an independent project by Schematrix.
 
 - Built on the [kode SDK](https://github.com/kodediy/kode-sdk) and started from the [kode app template](https://github.com/kodediy/kode-app-template), both by Kode. Kode, Kode Dot and kodeOS are their trademarks.
 - The large letters are drawn from [Tektur](https://github.com/hyvyys/Tektur), Copyright 2023 The Tektur Project Authors, under the SIL Open Font License 1.1.
