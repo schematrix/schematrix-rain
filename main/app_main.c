@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /**
  * @file app_main.c
- * @brief Hop and Rain: a little microchip hops across the sky, grows wings and flies through a meteor shower.
+ * @brief Hop and Rain: a little microchip hops across the sky, flies through a meteor shower and lands on an island.
  *
  * Level 1, Sky Hop: hold a button to charge a jump, let go to hop from box to
  * box across a living sky, and pick up the four letters of KODE.
  * Level 2, Meteor Flight: the hero's wings open; fly through a rain of
  * meteors and pick up the ten letters of SCHEMATRIX in order.
+ * Level 3, Island Landing: come down on the jet and land softly on three
+ * pads, each narrower than the last.
  * The end: a beach at sunset, sunglasses on, and both names side by side.
  *
  * The whole game runs in app_main()'s task with the blocking calls of kode.h:
@@ -15,8 +17,6 @@
  * the glass.
  */
 #include "kode.h"
-
-#include <stdio.h>
 
 #include "game_art.h"
 
@@ -58,7 +58,6 @@ KODE_APP_MANIFEST("Hop and Rain", "games");
 #define COL_SAND     0xF2D89CU   /**< The sand. */
 #define COL_SAND_LIT 0xFFECC0U   /**< The sand's bright edge. */
 #define COL_SAND_LOW 0xE0BE7AU   /**< A ripple in the sand. */
-#define COL_SAND_INK 0x7A5A2AU   /**< Text on the sand. */
 #define COL_PALM     0x0A0F26U   /**< The palm against the light. */
 
 /* ---- Both levels ---- */
@@ -74,7 +73,11 @@ KODE_APP_MANIFEST("Hop and Rain", "games");
 #define LIFE_PITCH   22    /**< From one life to the next. */
 #define LIFE_R       7     /**< Radius of a life. */
 #define SCORE_X      372   /**< Right edge of the score. */
-#define SCORE_W      170   /**< Width cleared before the score is written again. */
+#define SCORE_W      150   /**< Width cleared before the score is drawn again. */
+#define SCORE_SCALE  2     /**< Pixels of glass to one of the score's digits. */
+#define SCORE_DROP   4     /**< How far under the line's top the score sits. */
+#define LABEL_SCALE  2     /**< Pixels of glass to one of a small line of words. */
+#define PRESS_Y      436   /**< Top of PRESS A BUTTON, where the glass is still wide. */
 #define SPARKS       28    /**< Sparks alive at once. */
 #define HERO_PX      16    /**< Width and height of the hero's picture, in its own pixels. */
 #define HERO_SCALE   2     /**< Pixels of glass to one of the hero's in the levels. */
@@ -130,7 +133,7 @@ KODE_APP_MANIFEST("Hop and Rain", "games");
 #define BAR_H        12    /**< Its height. */
 #define HOPWORD_SCALE 5    /**< Pixels of glass to one of KODE at the top. */
 #define HOPWORD_Y    40    /**< Its top. */
-#define HINT_Y       422   /**< Top of the hint, over the power bar. */
+#define HINT_Y       426   /**< Top of the hint, over the power bar. */
 #define POINTS_HOP   5U    /**< Points of a hop, times the round. */
 #define POINTS_PRIZE 25U   /**< Points of a letter of KODE, times the round. */
 
@@ -141,12 +144,12 @@ KODE_APP_MANIFEST("Hop and Rain", "games");
 #define FLYWORD_Y    42    /**< Its top. */
 #define FLYWORD_MARK_H 4   /**< Height of the mark under the next letter. */
 #define STARS        34    /**< Stars streaming past. */
-#define METEORS      7     /**< Meteors at once, at most. */
-#define METEORS_BASE 3     /**< Meteors at once at the start. */
+#define METEORS      5     /**< Meteors at once, at most. */
+#define METEORS_BASE 2     /**< Meteors at once at the start. */
 #define METEOR_TAIL  3     /**< Pieces of a meteor's tail. */
 #define PICK_SCALE   4     /**< Pixels of glass to one of the letter to pick up. */
-#define PICK_WAIT_MIN 36   /**< The least frames between a letter picked up and the next one. */
-#define PICK_WAIT_MAX 70   /**< The most. */
+#define PICK_WAIT_MIN 22   /**< The least frames between a letter picked up and the next one. */
+#define PICK_WAIT_MAX 44   /**< The most. */
 #define FLY_SCALE    3     /**< Pixels of glass to one of the hero's in flight. */
 #define FLY_SIZE     (HERO_PX * FLY_SCALE)   /**< The hero's body in flight. */
 #define FLY_SPEED    6.5f  /**< Pixels a frame the hero flies with the pad. */
@@ -155,18 +158,61 @@ KODE_APP_MANIFEST("Hop and Rain", "games");
 #define FLY_MAX_X    (GLASS_W - 44 - FLY_SIZE)    /**< Its right limit. */
 #define FLY_MIN_Y    (FIELD_TOP + 8)              /**< Its upper limit. */
 #define FLY_MAX_Y    (GLASS_H - 76 - FLY_SIZE)    /**< Its lower limit, clear of the round corners. */
-#define HIT_INSET    8     /**< How far inside its picture the hero is hit. */
-#define SHIELD_FRAMES 54   /**< Frames nothing can hit the hero after a hit. */
+#define HIT_INSET    13    /**< How far inside its picture the hero is hit: only its core counts. */
+#define SHIELD_FRAMES 80   /**< Frames nothing can hit the hero after a hit. */
 #define POINTS_LETTER 10U  /**< Points of a letter of SCHEMATRIX, times the round. */
 #define POINTS_WORD  100U  /**< Points of the whole word, times the round. */
+
+/* ---- Level 3, Island Landing ---- */
+
+#define LAND_STAGES  3     /**< Landings of the level. */
+#define PAD_TOP      416   /**< Top of the landing pad. */
+#define PAD_H        8     /**< Its height. */
+#define PAD_STRIPE   12    /**< Width of one of its stripes. */
+#define PAD_W_FIRST  124   /**< Width of the first pad. */
+#define PAD_W_STEP   24    /**< How much narrower each next pad is. */
+#define PAD_W_MIN    66    /**< The narrowest pad. */
+#define PAD_INSET    6     /**< How far inside the pad's ends the hero's middle must come down. */
+#define ISLAND_H     16    /**< Height of the sand under the pad. */
+#define ISLAND_SPAN  18    /**< How far the sand runs past each end of the pad. */
+#define LAMP         8     /**< Side of a lamp at each end of the pad. */
+#define SINK_DEPTH   18    /**< How far past the pad's top a hero that missed falls before it is lost. */
+#define LAND_GRAVITY 0.10f /**< Pixels a frame, a frame, down. */
+#define LAND_THRUST  0.26f /**< Pixels a frame, a frame, up, while the jet burns. */
+#define LAND_SIDE    0.22f /**< Pixels a frame, a frame, sideways, while steered. */
+#define LAND_DRAG    0.985f /**< What is left of the sideways speed each frame. */
+#define LAND_VX_MAX  4.0f  /**< The fastest sideways. */
+#define LAND_VY_MAX  7.0f  /**< The fastest down. */
+#define LAND_VY_MIN  -4.0f /**< The fastest up. */
+#define LAND_SAFE_VY 2.4f  /**< The fastest down a landing may be. */
+#define LAND_SAFE_VX 2.6f  /**< The fastest sideways a landing may be. */
+#define FUEL_FULL    100.0f /**< A full tank. */
+#define FUEL_BURN    0.55f /**< Fuel a frame while the jet burns. */
+#define FUEL_LESS    10.0f /**< Fuel less in the tank each round. */
+#define FUEL_MIN     60.0f /**< The least a tank starts with. */
+#define PIP_W        44    /**< Width of a mark at the top, one a landing. */
+#define PIP_H        12    /**< Its height. */
+#define PIP_GAP      14    /**< Between two marks. */
+#define PIP_Y        54    /**< Their top. */
+#define POINTS_LAND  20U   /**< Points of a landing, times the round, before the fuel left is added. */
 
 /* ---- The last screen ---- */
 
 #define BEACH_HORIZON 300  /**< Where the sky meets the sea. */
 #define BEACH_SAND    372  /**< Where the sea meets the sand. */
 #define BEACH_SUN_R   86   /**< Radius of the sun, the width of its picture halved. */
-#define BEACH_HERO_SCALE 5 /**< Pixels of glass to one of the hero's. */
-#define BEACH_HERO_X  106  /**< The hero's left edge. */
+#define BEACH_HERO_SCALE 5 /**< Pixels of glass to one of the lounger's picture. */
+#define BEACH_HERO_X  58   /**< Left edge of the lounger's picture. */
+#define BEACH_HERO_Y  356  /**< Its top: the lounger's feet stand on the sand. */
+#define BEACH_ARM_COL 19   /**< The picture's column the arm and the drink start at. */
+#define BEACH_ARM_COLS 8   /**< Columns they take. */
+#define BEACH_ARM_ROWS 9   /**< Rows they take, from the top. */
+#define SIP_EVERY     64   /**< Frames from one sip to the next. */
+#define SIP_FRAMES    18   /**< Frames a sip lasts. */
+#define BEACH_REST_FRAMES 140U   /**< Frames the scene is left alone before the button comes: about four and a half seconds. */
+#define AGAIN_W       212  /**< Width of the PLAY AGAIN button. */
+#define AGAIN_H       32   /**< Its height. */
+#define AGAIN_Y       458  /**< Its top. */
 #define BEACH_TEXT_SCALE 4 /**< Pixels of glass to one of the lettering's. */
 #define BEACH_KODE_Y  52   /**< Top of KODE. */
 #define BEACH_CROSS_Y 100  /**< Top of the cross. */
@@ -183,6 +229,9 @@ static const kode_color_t s_day[BANDS] = { 0x0B74B8U, 0x1485C8U, 0x2296D6U, 0x38
 
 /** @brief A sky by night. */
 static const kode_color_t s_night[BANDS] = { 0x090D2AU, 0x0E1436U, 0x141B45U, 0x1B2356U, 0x252A68U, 0x33307AU };
+
+/** @brief The sky of level 3 at dusk; its last band is the sea. */
+static const kode_color_t s_dusk_sea[BANDS] = { 0x10183AU, 0x1E2A5EU, 0x3B2F7AU, 0x7A3E96U, 0xC94F9AU, COL_SEA };
 
 /** @brief The sky of the last screen, down to the horizon: where each band starts and its colour. */
 static const int32_t s_dusk_y[BANDS + 1] = { 0, 70, 140, 190, 232, 264, 284 };
@@ -207,10 +256,10 @@ typedef struct {
     kode_color_t color;   /**< Colour. */
 } shimmer_t;
 
-/** @brief The lines of light on the sea, clear of the palm's trunk. */
+/** @brief The lines of light on the sea, clear of the palm's trunk and, low down, of the lounger. */
 static const shimmer_t s_shimmers[SHIMMERS] = {
     { 306, 152, 258, COL_ORANGE }, { 314, 122, 288, 0xFF6F7DU }, { 324, 170, 240, COL_PINK },
-    { 334, 86, 186, COL_AQUA }, { 344, 214, 296, COL_AQUA }, { 352, 44, 150, COL_SKYBLUE }, { 362, 136, 262, 0x2D3E80U }
+    { 334, 86, 186, COL_AQUA }, { 344, 214, 296, COL_AQUA }, { 352, 212, 290, COL_SKYBLUE }, { 362, 220, 298, 0x2D3E80U }
 };
 
 /** @brief A spark: a small square that flies and fades. */
@@ -307,6 +356,19 @@ typedef struct {
     int32_t  spawn_wait;         /**< Frames until the next meteor may appear. */
 } fly_t;
 
+/** @brief Level 3. */
+typedef struct {
+    float   x;        /**< The hero's left edge. */
+    float   y;        /**< The hero's top. */
+    float   vx;       /**< Pixels a frame right. */
+    float   vy;       /**< Pixels a frame down. */
+    float   fuel;     /**< Fuel left. */
+    int32_t stage;    /**< Landings made. */
+    int32_t pad_x;    /**< Left edge of the pad. */
+    int32_t pad_w;    /**< Its width. */
+    bool    thrust;   /**< Whether the jet burns this frame. */
+} land_t;
+
 /** @brief The whole game. */
 typedef struct {
     kode_canvas_t canvas;           /**< The canvas, the size of the glass. */
@@ -316,6 +378,9 @@ typedef struct {
     spark_t       sparks[SPARKS];   /**< The sparks. */
     hop_t         hop;              /**< Level 1. */
     fly_t         fly;              /**< Level 2. */
+    land_t        land;             /**< Level 3. */
+    kode_color_t  cloud_near;       /**< Colour of a near cloud in this sky. */
+    kode_color_t  cloud_far;        /**< Colour of a far one. */
     int32_t       lives;            /**< Lives left in this level. */
     int32_t       round;            /**< How many times the two levels were begun, from 1. */
     uint32_t      score;            /**< The score. */
@@ -566,16 +631,73 @@ static void lives_draw(kode_color_t color, kode_color_t ground)
 }
 
 /**
- * @brief Write the score again, on the sky.
+ * @brief Draw something above the clip row: a word or a number of the top of the glass.
+ * @param shape The picture.
+ * @param x     Left edge.
+ * @param y     Top.
+ * @param scale Pixels of glass to one of the picture's.
+ * @param color Its colour.
+ */
+static void draw_label(const px_shape_t *shape, int32_t x, int32_t y, int32_t scale, kode_color_t color)
+{
+    const int32_t clip = s_game.clip_top;
+
+    s_game.clip_top = 0;
+    draw_px(shape, x, y, scale, true, color);
+    s_game.clip_top = clip;
+}
+
+/**
+ * @brief Draw a picture of words with its middle on the glass's middle.
+ * @param shape The picture.
+ * @param y     Top.
+ * @param scale Pixels of glass to one of the picture's.
+ * @param color Its colour.
+ */
+static void draw_centred(const px_shape_t *shape, int32_t y, int32_t scale, kode_color_t color)
+{
+    draw_label(shape, (GLASS_W - ((int32_t)shape->w * scale)) / 2, y, scale, color);
+}
+
+/**
+ * @brief Draw a number in the game's own digits, its last digit ending at a column.
+ * @param value The number.
+ * @param right The column its last digit ends at.
+ * @param y     Top.
+ * @param scale Pixels of glass to one of a digit's.
+ * @param color Its colour.
+ * @return The column its first digit starts at.
+ */
+static int32_t draw_number(uint32_t value, int32_t right, int32_t y, int32_t scale, kode_color_t color)
+{
+    uint32_t left_over = value;
+    int32_t x = right;
+    bool more = true;
+
+    while ( more )
+    {
+        const px_shape_t * const digit = s_gly_digit[left_over % 10U];
+
+        x -= (int32_t)digit->w * scale;
+        draw_label(digit, x, y, scale, color);
+        x -= scale;
+        left_over /= 10U;
+        if ( 0U == left_over )
+        {
+            more = false;
+        }
+    }
+    return x + scale;
+}
+
+/**
+ * @brief Draw the score again at the top right, on the sky.
  * @param color Its colour.
  */
 static void score_draw(kode_color_t color)
 {
-    char text[24];
-
-    (void)snprintf(text, sizeof(text), "%lu", (unsigned long)s_game.score);
     sky_fill(SCORE_X - SCORE_W, HUD_Y, SCORE_W, HUD_H);
-    (void)kode_draw_text(s_game.canvas, SCORE_X, HUD_Y, text, color, KODE_ALIGN_RIGHT);
+    (void)draw_number(s_game.score, SCORE_X, HUD_Y + SCORE_DROP, SCORE_SCALE, color);
 }
 
 /* ---- Sparks ---- */
@@ -917,11 +1039,11 @@ static void cloud_place(cloud_t *c, bool first)
 static void cloud_draw(const cloud_t *c)
 {
     const int32_t x = (int32_t)c->x;
-    kode_color_t color = COL_CLOUD_FAR;
+    kode_color_t color = s_game.cloud_far;
 
     if ( c->near )
     {
-        color = KODE_WHITE;
+        color = s_game.cloud_near;
     }
     mrect(x, c->y, c->w, CLOUD_H, color);
     mrect(x + 12, c->y - 10, (c->w * 45) / 100, 10, color);
@@ -1323,11 +1445,12 @@ static void hop_slide(void)
  */
 static void hop_reset(void)
 {
-    const int32_t mid = GLASS_W / 2;
     int32_t i;
 
     s_game.lives = LIVES;
     s_game.daysun = true;
+    s_game.cloud_near = KODE_WHITE;
+    s_game.cloud_far = COL_CLOUD_FAR;
     s_game.clip_top = FIELD_TOP;
     s_game.hop.cam = 0;
     s_game.hop.on = 0;
@@ -1353,7 +1476,7 @@ static void hop_reset(void)
     hopword_draw();
     lives_draw(COL_LIME, s_day[1]);
     score_draw(KODE_WHITE);
-    (void)kode_draw_text(s_game.canvas, mid, HINT_Y, "Hold a button to charge, let go to jump", COL_NAVY, KODE_ALIGN_CENTER);
+    draw_centred(&s_txt_hold, HINT_Y, LABEL_SCALE, COL_NAVY);
     hop_draw();
 }
 
@@ -1489,7 +1612,7 @@ static bool hop_play(void)
                 h->mode = HOP_CHARGING;
                 if ( h->hint )
                 {
-                    sky_fill(0, HINT_Y - 2, GLASS_W, HUD_H + 4);
+                    sky_fill(0, HINT_Y - 2, GLASS_W, (GLY_KODE_H * LABEL_SCALE) + 4);
                     h->hint = false;
                 }
             }
@@ -1543,12 +1666,10 @@ static bool hop_play(void)
  */
 static void show_wings(void)
 {
-    const int32_t mid = GLASS_W / 2;
     const int32_t steps = 12;
     const box_t * const last = &s_game.hop.boxes[HOP_BOXES - 1];
     const int32_t hx = (int32_t)s_game.hop.x - s_game.hop.cam;
     const int32_t hy = (int32_t)s_game.hop.y;
-    char text[48];
     uint32_t waited = 0U;
     bool asked = false;
     int32_t step;
@@ -1574,11 +1695,8 @@ static void show_wings(void)
     sky_fill(0, 0, GLASS_W, FIELD_TOP);
     hopword_draw();
 
-    (void)snprintf(text, sizeof(text), "Level 1 complete   Score %lu", (unsigned long)s_game.score);
-    (void)kode_draw_text(s_game.canvas, mid, HUD_Y, text, COL_YELLOW, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 140, "Level 2   Meteor Flight", COL_PEARL, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 168, "Fly with the pad or a finger", COL_SKYBLUE, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 194, "Dodge the meteors, pick up the letters", COL_SKYBLUE, KODE_ALIGN_CENTER);
+    draw_centred(&s_txt_level2, 138, 3, COL_PEARL);
+    draw_centred(&s_txt_meteor, 180, LABEL_SCALE, COL_SKYBLUE);
 
     /* The wings open and beat, with sparks, until the player goes on. */
     (void)kode_haptic_play("double");
@@ -1598,7 +1716,7 @@ static void show_wings(void)
         sparks_draw();
         if ( (!asked) && (waited >= 1200U) )
         {
-            (void)kode_draw_text(s_game.canvas, mid, 436, "Press a button to take off", COL_PEARL, KODE_ALIGN_CENTER);
+            draw_centred(&s_txt_press, PRESS_Y, LABEL_SCALE, COL_PEARL);
             asked = true;
         }
         frame_end(frame_start);
@@ -1706,12 +1824,12 @@ static void stars_step(void)
  */
 static void meteor_start(meteor_t *m)
 {
-    const float pace = 3.4f + (0.22f * (float)s_game.fly.progress) + (0.7f * (float)(s_game.round - 1));
+    const float pace = 2.5f + (0.11f * (float)s_game.fly.progress) + (0.6f * (float)(s_game.round - 1));
 
-    m->size = (int32_t)kode_random(16U, 28U);
+    m->size = (int32_t)kode_random(14U, 24U);
     m->x = (float)kode_random(60U, (uint32_t)(GLASS_W + 110));
     m->y = (float)(FIELD_TOP - m->size);
-    m->vy = pace + ((float)kode_random(0U, 20U) / 10.0f);
+    m->vy = pace + ((float)kode_random(0U, 12U) / 10.0f);
     m->vx = -(0.8f + ((float)kode_random(0U, 16U) / 10.0f));
     m->live = true;
 }
@@ -1761,7 +1879,7 @@ static void meteor_draw(const meteor_t *m)
  */
 static int32_t meteors_wanted(void)
 {
-    int32_t count = METEORS_BASE + (s_game.fly.progress / 3) + (s_game.round - 1);
+    int32_t count = METEORS_BASE + (s_game.fly.progress / 4) + (s_game.round - 1);
 
     if ( count > METEORS )
     {
@@ -1981,7 +2099,7 @@ static void meteors_step(void)
                 started = true;
             }
         }
-        f->spawn_wait = (int32_t)kode_random(8U, 22U);
+        f->spawn_wait = (int32_t)kode_random(16U, 36U);
     }
 }
 
@@ -2010,7 +2128,7 @@ static void pick_step(void)
         const float h = (float)(GLY_SCHEMATRIX_H * PICK_SCALE);
 
         f->pick_y += 1.7f + (0.25f * (float)(s_game.round - 1));
-        if ( hero_touches(f->pick_x - 6.0f, f->pick_y - 6.0f, w + 12.0f, h + 12.0f) )
+        if ( hero_touches(f->pick_x - 16.0f, f->pick_y - 16.0f, w + 32.0f, h + 32.0f) )
         {
             const kode_color_t color = s_word_colors[f->progress];
 
@@ -2119,6 +2237,442 @@ static bool fly_play(void)
     return (f->progress >= WORD_LEN);
 }
 
+/* ---- Level 3, Island Landing ---- */
+
+/**
+ * @brief Whether the hero is slow enough to land.
+ * @return true when a touch-down now would be soft.
+ */
+static bool land_is_safe(void)
+{
+    const land_t * const l = &s_game.land;
+
+    return (l->vy <= LAND_SAFE_VY) && (l->vx <= LAND_SAFE_VX) && (l->vx >= -LAND_SAFE_VX);
+}
+
+/**
+ * @brief Draw the marks at the top: one a landing, made, next or to come.
+ */
+static void pips_draw(void)
+{
+    const int32_t total = (LAND_STAGES * PIP_W) + ((LAND_STAGES - 1) * PIP_GAP);
+    int32_t i;
+
+    for ( i = 0; i < LAND_STAGES; i++ )
+    {
+        kode_color_t color = COL_DIM_NIGHT;
+
+        if ( i < s_game.land.stage )
+        {
+            color = COL_SUN;
+        }
+        else if ( i == s_game.land.stage )
+        {
+            color = COL_PEARL;
+        }
+        else
+        {
+            /* Still to come. */
+        }
+        rect(((GLASS_W - total) / 2) + (i * (PIP_W + PIP_GAP)), PIP_Y, PIP_W, PIP_H, color);
+    }
+}
+
+/**
+ * @brief Draw the island and its pad: sand, stripes, and a lamp at each end that says whether the hero is slow enough.
+ */
+static void pad_draw(void)
+{
+    const land_t * const l = &s_game.land;
+    kode_color_t lamp = COL_LIME;
+    int32_t x;
+
+    if ( !land_is_safe() )
+    {
+        lamp = COL_TOMATO;
+        if ( 0U != ((s_game.frame / 4U) % 2U) )
+        {
+            lamp = 0x7A1E12U;
+        }
+    }
+    rect(l->pad_x - ISLAND_SPAN, PAD_TOP + PAD_H, l->pad_w + (2 * ISLAND_SPAN), ISLAND_H, COL_SAND);
+    rect(l->pad_x - ISLAND_SPAN, PAD_TOP + PAD_H, l->pad_w + (2 * ISLAND_SPAN), 3, COL_SAND_LIT);
+    for ( x = 0; x < l->pad_w; x += PAD_STRIPE )
+    {
+        kode_color_t color = COL_TOMATO;
+        int32_t w = PAD_STRIPE;
+
+        if ( 0 != ((x / PAD_STRIPE) % 2) )
+        {
+            color = COL_PEARL;
+        }
+        if ( (x + w) > l->pad_w )
+        {
+            w = l->pad_w - x;
+        }
+        rect(l->pad_x + x, PAD_TOP, w, PAD_H, color);
+    }
+    rect(l->pad_x - LAMP - 2, PAD_TOP - LAMP, LAMP, LAMP, lamp);
+    rect(l->pad_x + l->pad_w + 2, PAD_TOP - LAMP, LAMP, LAMP, lamp);
+}
+
+/**
+ * @brief Draw the fuel left: orange as far as the tank is full, the track beyond.
+ */
+static void fuel_draw(void)
+{
+    int32_t lit = (int32_t)((s_game.land.fuel * (float)BAR_W) / FUEL_FULL);
+
+    if ( lit < 0 )
+    {
+        lit = 0;
+    }
+    if ( lit > BAR_W )
+    {
+        lit = BAR_W;
+    }
+    rect(BAR_X, BAR_Y, lit, BAR_H, COL_ORANGE);
+    rect(BAR_X + lit, BAR_Y, BAR_W - lit, BAR_H, 0x2D3E80U);
+}
+
+/**
+ * @brief Paint the sky back under everything of level 3 that moves.
+ */
+static void land_erase(void)
+{
+    const land_t * const l = &s_game.land;
+
+    ambient_erase();
+    sparks_erase();
+    sky_erase(((int32_t)l->x - (WING_PX * FLY_SCALE)) - 1, (int32_t)l->y - 1, ((HERO_PX + (2 * WING_PX)) * FLY_SCALE) + 2,
+              FLY_SIZE + (5 * FLY_SCALE) + 2);
+}
+
+/**
+ * @brief Draw a frame of level 3, back to front.
+ */
+static void land_draw(void)
+{
+    const land_t * const l = &s_game.land;
+
+    ambient_draw();
+    pad_draw();
+    hero_winged_draw((int32_t)l->x, (int32_t)l->y, FLY_SCALE, l->thrust);
+    sparks_draw();
+    fuel_draw();
+}
+
+/**
+ * @brief Put the hero back at the top, on the side away from the pad, with a full tank.
+ */
+static void land_hero_start(void)
+{
+    land_t * const l = &s_game.land;
+    float fuel = FUEL_FULL - (FUEL_LESS * (float)(s_game.round - 1));
+
+    if ( fuel < FUEL_MIN )
+    {
+        fuel = FUEL_MIN;
+    }
+    l->x = (float)FLY_MIN_X + 10.0f;
+    if ( (l->pad_x + (l->pad_w / 2)) < (GLASS_W / 2) )
+    {
+        l->x = (float)FLY_MAX_X - 10.0f;
+    }
+    l->y = (float)(FIELD_TOP + 10);
+    l->vx = 0.0f;
+    l->vy = 0.0f;
+    l->fuel = fuel;
+    l->thrust = false;
+}
+
+/**
+ * @brief Set a landing up: a new pad, narrower than the last, and the whole glass drawn again.
+ */
+static void land_stage_start(void)
+{
+    land_t * const l = &s_game.land;
+
+    l->pad_w = (PAD_W_FIRST - (l->stage * PAD_W_STEP)) - ((s_game.round - 1) * 8);
+    if ( l->pad_w < PAD_W_MIN )
+    {
+        l->pad_w = PAD_W_MIN;
+    }
+    l->pad_x = (int32_t)kode_random(56U, (uint32_t)((GLASS_W - 56) - l->pad_w));
+    land_hero_start();
+    sparks_reset();
+
+    sky_set(s_dusk_sea);
+    pips_draw();
+    lives_draw(COL_TOMATO, s_dusk_sea[1]);
+    score_draw(COL_PEARL);
+    land_draw();
+}
+
+/**
+ * @brief Read the player: the jet, and which way to lean.
+ * @param side Set to -1, 0 or +1: lean left, not at all, or right.
+ * @return true while the jet is asked for.
+ */
+static bool land_read(int32_t *side)
+{
+    const kode_buttons_t pad = kode_button_read_all();
+    const land_t * const l = &s_game.land;
+    bool jet = false;
+    int16_t touch_x = 0;
+    int16_t touch_y = 0;
+
+    *side = 0;
+    if ( pad.up || pad.top )
+    {
+        jet = true;
+    }
+    if ( pad.left )
+    {
+        *side = -1;
+    }
+    if ( pad.right )
+    {
+        *side = 1;
+    }
+    /* A finger on the glass burns the jet, and the hero leans towards it. */
+    if ( kode_touch_read(&touch_x, &touch_y) )
+    {
+        const float middle = l->x + ((float)FLY_SIZE / 2.0f);
+
+        jet = true;
+        if ( (float)touch_x < (middle - 24.0f) )
+        {
+            *side = -1;
+        }
+        if ( (float)touch_x > (middle + 24.0f) )
+        {
+            *side = 1;
+        }
+    }
+    return jet;
+}
+
+/**
+ * @brief Move the hero of level 3 a frame.
+ */
+static void land_move(void)
+{
+    land_t * const l = &s_game.land;
+    int32_t side = 0;
+    const bool jet = land_read(&side);
+
+    l->thrust = jet && (l->fuel > 0.0f);
+    l->vy += LAND_GRAVITY;
+    if ( l->thrust )
+    {
+        l->vy -= LAND_THRUST;
+        l->fuel -= FUEL_BURN;
+    }
+    l->vx = (l->vx + ((float)side * LAND_SIDE)) * LAND_DRAG;
+    if ( l->vx > LAND_VX_MAX )
+    {
+        l->vx = LAND_VX_MAX;
+    }
+    if ( l->vx < -LAND_VX_MAX )
+    {
+        l->vx = -LAND_VX_MAX;
+    }
+    if ( l->vy > LAND_VY_MAX )
+    {
+        l->vy = LAND_VY_MAX;
+    }
+    if ( l->vy < LAND_VY_MIN )
+    {
+        l->vy = LAND_VY_MIN;
+    }
+    l->x += l->vx;
+    l->y += l->vy;
+    if ( l->x < (float)FLY_MIN_X )
+    {
+        l->x = (float)FLY_MIN_X;
+        l->vx = 0.0f;
+    }
+    if ( l->x > (float)FLY_MAX_X )
+    {
+        l->x = (float)FLY_MAX_X;
+        l->vx = 0.0f;
+    }
+    if ( l->y < (float)FLY_MIN_Y )
+    {
+        l->y = (float)FLY_MIN_Y;
+        if ( l->vy < 0.0f )
+        {
+            l->vy = 0.0f;
+        }
+    }
+}
+
+/**
+ * @brief Play level 3 until every landing is made or the lives run out.
+ * @return true when the last landing was made.
+ */
+static bool land_play(void)
+{
+    land_t * const l = &s_game.land;
+    int32_t i;
+
+    s_game.lives = LIVES;
+    s_game.daysun = false;
+    s_game.cloud_near = 0xF2B4D2U;
+    s_game.cloud_far = 0x9A6AB4U;
+    s_game.clip_top = FIELD_TOP;
+    l->stage = 0;
+    for ( i = 0; i < CLOUDS; i++ )
+    {
+        s_game.hop.clouds[i].near = (i >= 3);
+        cloud_place(&s_game.hop.clouds[i], true);
+    }
+    for ( i = 0; i < BIRDS; i++ )
+    {
+        s_game.hop.birds[i].wait = (int32_t)kode_random(60U, 220U);
+    }
+    led_dark();
+    land_stage_start();
+    buttons_flush();
+
+    while ( (s_game.lives > 0) && (l->stage < LAND_STAGES) )
+    {
+        const uint32_t frame_start = kode_uptime_ms();
+        const int32_t middle_was = (int32_t)l->x + (FLY_SIZE / 2);
+        bool over_pad;
+
+        exit_if_asked();
+        land_erase();
+        ambient_move();
+        sparks_move();
+        land_move();
+
+        over_pad = (((int32_t)l->x + (FLY_SIZE / 2)) >= (l->pad_x + PAD_INSET))
+                   && (((int32_t)l->x + (FLY_SIZE / 2)) <= ((l->pad_x + l->pad_w) - PAD_INSET));
+        if ( over_pad && ((l->y + (float)FLY_SIZE) >= (float)PAD_TOP) )
+        {
+            if ( land_is_safe() )
+            {
+                /* Down, and softly: the landing counts. */
+                l->y = (float)(PAD_TOP - FLY_SIZE);
+                l->vx = 0.0f;
+                l->vy = 0.0f;
+                l->thrust = false;
+                s_game.score += (POINTS_LAND * (uint32_t)s_game.round) + ((uint32_t)l->fuel / 4U);
+                l->stage++;
+                pips_draw();
+                score_draw(COL_PEARL);
+                sparks_burst(middle_was, PAD_TOP - 10, 16, 36U, COL_LIME);
+                (void)kode_haptic_play("click");
+                led_flash(COL_LIME, 300U);
+                for ( i = 0; i < 26; i++ )
+                {
+                    const uint32_t rest_start = kode_uptime_ms();
+
+                    land_erase();
+                    ambient_move();
+                    sparks_move();
+                    land_draw();
+                    led_service();
+                    frame_end(rest_start);
+                }
+                if ( l->stage < LAND_STAGES )
+                {
+                    land_stage_start();
+                }
+            }
+            else
+            {
+                /* Too fast: the hero is thrown back to the top. */
+                s_game.lives--;
+                sparks_burst(middle_was, PAD_TOP - 6, 18, 46U, COL_ORANGE);
+                (void)kode_haptic_play("error");
+                led_flash(KODE_RED, 300U);
+                lives_draw(COL_TOMATO, s_dusk_sea[1]);
+                land_hero_start();
+            }
+        }
+        else if ( (l->y + (float)FLY_SIZE) >= (float)(PAD_TOP + SINK_DEPTH) )
+        {
+            /* Missed the pad: into the sea. */
+            s_game.lives--;
+            sparks_burst(middle_was, PAD_TOP + 4, 18, 40U, COL_SKYBLUE);
+            (void)kode_haptic_play("error");
+            led_flash(KODE_RED, 300U);
+            lives_draw(COL_TOMATO, s_dusk_sea[1]);
+            land_hero_start();
+        }
+        else
+        {
+            /* Still in the air. */
+        }
+
+        if ( (s_game.lives > 0) && (l->stage < LAND_STAGES) )
+        {
+            land_draw();
+        }
+        led_service();
+        frame_end(frame_start);
+    }
+    led_dark();
+    return (l->stage >= LAND_STAGES);
+}
+
+/**
+ * @brief Between levels 2 and 3: dusk comes up under the hero, and the next level is named.
+ */
+static void show_descent(void)
+{
+    const int32_t steps = 12;
+    const int32_t hx = (GLASS_W - FLY_SIZE) / 2;
+    const int32_t hy = 262;
+    uint32_t waited = 0U;
+    bool asked = false;
+    int32_t step;
+    int32_t i;
+
+    s_game.daysun = false;
+    s_game.clip_top = 0;
+    sparks_reset();
+    for ( step = 1; step <= steps; step++ )
+    {
+        for ( i = 0; i < BANDS; i++ )
+        {
+            s_game.band[i] = color_mix(s_night[i], s_dusk_sea[i], step, steps);
+        }
+        sky_fill(0, 0, GLASS_W, GLASS_H);
+        hero_winged_draw(hx, hy, FLY_SCALE, true);
+        (void)kode_led_set_color(color_mix(COL_AQUA, COL_PINK, step, steps));
+        kode_delay(70U);
+        s_game.frame++;
+    }
+    draw_centred(&s_txt_level3, 120, 3, COL_PEARL);
+    draw_centred(&s_txt_island, 162, LABEL_SCALE, COL_SUN);
+    draw_centred(&s_txt_thrust, 198, LABEL_SCALE, COL_SKYBLUE);
+    (void)kode_haptic_play("double");
+
+    buttons_flush();
+    while ( (waited < 9000U) && ((waited < 1200U) || (!go_on_pressed())) )
+    {
+        const uint32_t frame_start = kode_uptime_ms();
+
+        exit_if_asked();
+        sky_fill(hx - (WING_PX * FLY_SCALE) - 1, hy - 1, ((HERO_PX + (2 * WING_PX)) * FLY_SCALE) + 2,
+                 FLY_SIZE + (5 * FLY_SCALE) + 2);
+        hero_winged_draw(hx, hy, FLY_SCALE, true);
+        if ( (!asked) && (waited >= 1200U) )
+        {
+            draw_centred(&s_txt_press, PRESS_Y - 60, LABEL_SCALE, COL_PEARL);
+            asked = true;
+        }
+        frame_end(frame_start);
+        waited += FRAME_MS;
+    }
+    led_dark();
+    buttons_flush();
+}
+
 /* ---- The last screen: a beach at sunset ---- */
 
 /**
@@ -2162,9 +2716,28 @@ static void beach_draw(void)
     rect(250, 430, 110, 3, COL_SAND_LOW);
     rect(230, 462, 70, 3, COL_SAND_LOW);
     draw_px(&s_spr_palm, BEACH_PALM_X, BEACH_PALM_Y, 3, true, COL_PALM);
-    /* A towel for the hero to sit on. */
-    rect(BEACH_HERO_X - 22, 444, (HERO_PX * BEACH_HERO_SCALE) + 44, 11, COL_TOMATO);
-    rect(BEACH_HERO_X - 22, 448, (HERO_PX * BEACH_HERO_SCALE) + 44, 3, COL_PEARL);
+}
+
+/**
+ * @brief Draw the hero on its lounger, the drink lowered or raised.
+ * @param sip true for raised.
+ */
+static void lounger_draw(bool sip)
+{
+    const int32_t x = BEACH_HERO_X + (BEACH_ARM_COL * BEACH_HERO_SCALE);
+    const int32_t w = BEACH_ARM_COLS * BEACH_HERO_SCALE;
+    const int32_t bottom = BEACH_HERO_Y + (BEACH_ARM_ROWS * BEACH_HERO_SCALE);
+    const px_shape_t *shape = &s_spr_relax_low;
+
+    if ( sip )
+    {
+        shape = &s_spr_relax_sip;
+    }
+    /* The sea and the sand back where the arm and the drink were, then the whole picture. */
+    rect(x, BEACH_HERO_Y, w, BEACH_SAND - BEACH_HERO_Y, COL_SEA);
+    rect(x, BEACH_SAND, w, 5, COL_SAND_LIT);
+    rect(x, BEACH_SAND + 5, w, bottom - (BEACH_SAND + 5), COL_SAND);
+    draw_px(shape, BEACH_HERO_X, BEACH_HERO_Y, BEACH_HERO_SCALE, false, 0U);
 }
 
 /**
@@ -2202,6 +2775,15 @@ static bool beach_idle(uint32_t frames, bool leave)
         {
             (void)kode_led_set_color(s_word_colors[(s_game.frame / 12U) % (uint32_t)WORD_LEN]);
         }
+        /* Now and then the hero takes a sip. */
+        if ( 0U == (s_game.frame % (uint32_t)SIP_EVERY) )
+        {
+            lounger_draw(true);
+        }
+        if ( (uint32_t)SIP_FRAMES == (s_game.frame % (uint32_t)SIP_EVERY) )
+        {
+            lounger_draw(false);
+        }
         if ( leave && go_on_pressed() )
         {
             gone = true;
@@ -2212,26 +2794,22 @@ static bool beach_idle(uint32_t frames, bool leave)
 }
 
 /**
- * @brief The end: the hero on the beach puts its sunglasses on, and both names come up, centred and alike.
+ * @brief The end: the hero stretched out on the beach with a drink, and both names, centred and alike.
+ *
+ * The scene is left alone for a few seconds. Then a PLAY AGAIN button comes up,
+ * and nothing starts again until the player presses a button.
  */
 static void show_beach(void)
 {
     const int32_t mid = GLASS_W / 2;
-    const int32_t hero_y = 444 - (HERO_PX * BEACH_HERO_SCALE);
     const kode_color_t pearl = COL_PEARL;
     const kode_color_t sun = COL_SUN;
-    char text[56];
     int32_t i;
 
     beach_draw();
-    draw_px(&s_spr_chip, BEACH_HERO_X, hero_y, BEACH_HERO_SCALE, false, 0U);
+    lounger_draw(false);
     (void)kode_haptic_play("success");
-    (void)beach_idle(24U, false);
-
-    /* The sunglasses go on. */
-    draw_px(&s_spr_chip_shades, BEACH_HERO_X, hero_y, BEACH_HERO_SCALE, false, 0U);
-    (void)kode_haptic_play("click");
-    (void)beach_idle(14U, false);
+    (void)beach_idle(30U, false);
 
     /* The names, one line at a time: the same letters, the same colour, each line centred. */
     draw_word(s_gly_kode, s_gly_kode_x, KODE_LEN, mid - ((GLY_KODE_W * BEACH_TEXT_SCALE) / 2), BEACH_KODE_Y,
@@ -2250,11 +2828,15 @@ static void show_beach(void)
     draw_word(s_gly_schematrix, s_gly_schematrix_x, WORD_LEN, mid - ((GLY_SCHEMATRIX_W * BEACH_TEXT_SCALE) / 2), BEACH_WORD_Y,
               BEACH_TEXT_SCALE, &pearl, false);
     (void)kode_haptic_play("double");
-    (void)beach_idle(30U, false);
 
-    (void)snprintf(text, sizeof(text), "Round %ld   Score %lu", (long)s_game.round, (unsigned long)s_game.score);
-    (void)kode_draw_text(s_game.canvas, mid + 78, 392, text, COL_SAND_INK, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 468, "Press a button to play on", COL_SAND_INK, KODE_ALIGN_CENTER);
+    /* The scene by itself for a while: a press in these seconds does nothing. */
+    (void)beach_idle(BEACH_REST_FRAMES, false);
+
+    /* The button, and then for as long as it takes: only a press goes on. */
+    rect(mid - (AGAIN_W / 2), AGAIN_Y, AGAIN_W, AGAIN_H, COL_NAVY);
+    rect(mid - (AGAIN_W / 2), AGAIN_Y, AGAIN_W, 3, COL_SUN);
+    draw_centred(&s_txt_again, AGAIN_Y + 9, LABEL_SCALE, COL_PEARL);
+    (void)kode_haptic_play("tick");
     buttons_flush();
     while ( !beach_idle(30U, true) )
     {
@@ -2274,7 +2856,7 @@ static void show_title(void)
     const int32_t mid = GLASS_W / 2;
     const int32_t scale = 6;
     const int32_t hero_x = mid - ((HERO_PX * scale) / 2);
-    const int32_t hero_y = 168;
+    const int32_t hero_y = 178;
     bool go = false;
     int32_t i;
 
@@ -2289,10 +2871,7 @@ static void show_title(void)
     rect(hero_x - 24, hero_y + (HERO_PX * scale), (HERO_PX * scale) + 48, 6, KODE_WHITE);
     rect(hero_x - 24, hero_y + (HERO_PX * scale) + 6, (HERO_PX * scale) + 48, 20, COL_YELLOW);
     rect(hero_x - 24, hero_y + (HERO_PX * scale) + 26, (HERO_PX * scale) + 48, 6, COL_YELLOW_LOW);
-    (void)kode_draw_text(s_game.canvas, mid, 328, "Level 1   Sky Hop", COL_YELLOW, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 354, "Level 2   Meteor Flight", COL_AQUA, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 400, "Press a button to start", COL_PEARL, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 428, "Bottom button to exit", 0x7C86B8U, KODE_ALIGN_CENTER);
+    draw_centred(&s_txt_press, 368, LABEL_SCALE, COL_SUN);
 
     buttons_flush();
     while ( !go )
@@ -2316,18 +2895,18 @@ static void show_title(void)
 static void show_game_over(void)
 {
     const int32_t mid = GLASS_W / 2;
-    char text[48];
+    int32_t left;
 
     led_dark();
     s_game.daysun = false;
     s_game.clip_top = 0;
     sky_set(s_night);
     draw_px(&s_spr_chip_blink, mid - ((HERO_PX * 5) / 2), 96, 5, false, 0U);
-    (void)snprintf(text, sizeof(text), "Score %lu   Round %ld", (unsigned long)s_game.score, (long)s_game.round);
-    (void)kode_draw_text(s_game.canvas, mid, 216, "GAME OVER", COL_TOMATO, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 252, text, COL_PEARL, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 312, "Press a button to play again", COL_SKYBLUE, KODE_ALIGN_CENTER);
-    (void)kode_draw_text(s_game.canvas, mid, 344, "Bottom button to exit", 0x7C86B8U, KODE_ALIGN_CENTER);
+    draw_centred(&s_txt_over, 204, 4, COL_TOMATO);
+    /* The score, centred: drawn once off the glass's edge to learn its width, then in place. */
+    left = draw_number(s_game.score, 0, GLASS_H, 3, COL_PEARL);
+    (void)draw_number(s_game.score, mid + ((0 - left) / 2), 262, 3, COL_PEARL);
+    draw_centred(&s_txt_press, 340, LABEL_SCALE, COL_SKYBLUE);
     kode_delay(600U);
     buttons_flush();
     while ( !go_on_pressed() )
@@ -2368,6 +2947,11 @@ void app_main(void)
             {
                 show_wings();
                 alive = fly_play();
+            }
+            if ( alive )
+            {
+                show_descent();
+                alive = land_play();
             }
             if ( alive )
             {
