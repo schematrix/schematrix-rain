@@ -1,16 +1,12 @@
 # Hop and Rain
 
-A two-level arcade game for the Kode Dot, made by Schematrix. In level 1 you hop from box to box across a blue sky and pick up the letters of KODE. In level 2 green letters fall like the rain of an old terminal, and you catch the ten letters of SCHEMATRIX in order. Finish both and the two names share one card.
+A two-level arcade game for the Kode Dot, made by Schematrix. A little microchip hops from box to box across a living sky and picks up the letters of KODE. Then its wings open, night falls, and it flies through a rain of meteors to pick up the ten letters of SCHEMATRIX. The game ends on a beach at sunset, sunglasses on, with both names side by side.
 
 <p align="center">
-  <img src="docs/screens.png" alt="Nine screens of the game, from the first screen to the last card" width="100%">
+  <img src="docs/screens.png" alt="Eight screens of the game, from the first screen to the beach at the end" width="100%">
 </p>
 
 The picture comes from a simulation of the game on a computer, so the small text is not in the board's own font.
-
-<p align="center">
-  <img src="docs/letters.png" alt="The ten large letters of SCHEMATRIX, each in its own colour on black" width="100%">
-</p>
 
 ## What you need
 
@@ -23,16 +19,17 @@ Nothing else. No module, no card, no network.
 1. Start Hop and Rain from Apps.
 2. Press any button of the pad, or touch the glass, to begin.
 3. **Level 1, Sky Hop.** Hold a button, or a finger on the glass, to charge. The bar at the bottom runs up and back down. Let go to jump, and the charge at that moment is the power of the jump.
-4. **Level 2, Matrix Rain.** Move the catcher with **Left** and **Right**, or slide a finger across the glass. The letter with the mark under it is the one to catch next.
+4. **Level 2, Meteor Flight.** Fly with the four buttons of the pad, or put a finger on the glass and the hero flies to a place just above it. Keep clear of the meteors and fly into the letters.
 5. Press the bottom button (BOT) at any time to go back to kodeOS.
 
 ## What it does
 
-- **Sky Hop.** Eight hops over boxes that get narrower and further apart. Every second box is yellow and carries a letter, K, O, D and E. A fall costs a life and puts you back on the last box.
-- **Matrix Rain.** The right letter lights up in the word, with a click and a green LED. A wrong letter costs a life, with a buzz and a red LED. A letter you let fall costs nothing.
+- **Sky Hop.** Eight hops over boxes that get narrower and further apart. Every second box is yellow and carries a letter, K, O, D and E. A fall costs a life and puts you back on the last box. Clouds drift past in two layers, birds cross the sky and dust rises where the hero lands.
+- **Meteor Flight.** Stars stream past in three layers and meteors fall with tails of fire, more of them and faster with every letter. The letters of SCHEMATRIX come down one at a time, each in a colour of its own. A letter you miss comes again. A meteor costs a life, and the hero flickers for a moment while nothing can hit it.
 - **Three lives a level.**
-- **A screen for each name.** After level 1 the letters of KODE fill the glass one by one in the colours of the Kode Dot's own palette. After level 2 the ten letters of SCHEMATRIX do the same on the pure black of the AMOLED, each in a colour of its own, and a last card puts both names together. The LED follows the colour of each letter.
-- **Rounds.** After the last card the two levels start again, faster.
+- **The beach.** A striped sun, light swaying on the sea, a palm, and the hero on its towel. The sunglasses go on, then the two names come up in the same letters and the same colour, each line centred.
+- **Haptics and the LED** follow the game, and the LED takes the colour of each letter picked up.
+- **Rounds.** After the beach the two levels start again, harder.
 
 ## Not there yet
 
@@ -64,14 +61,15 @@ The image goes to the board's mailbox. kodeOS installs it and starts it. From an
 
 ## How it is made
 
-- **One file, one loop.** `main/app_main.c` runs the whole game in `app_main()` with the blocking calls of `kode.h`. It reads the buttons and the touch panel, moves what moves and draws only what changed on a canvas the size of the glass.
-- **No font on the board.** The falling letters and the letters of KODE are a 5 by 7 block font inside the source. The large letters of SCHEMATRIX are in `main/schematrix_art.h`, made on a computer from Tektur ExtraBold and stored as filled rectangles, so a letter is a few hundred `kode_fill_rect()` calls.
+- **One file, one loop.** `main/app_main.c` runs the whole game in `app_main()` with the blocking calls of `kode.h`. Each frame it paints the sky back where something moved, moves it and draws it again, on a canvas the size of the glass.
+- **Pictures as rectangles.** The hero, the birds, the sun, the palm and the lettering are in `main/game_art.h`. Each is a small grid of pixels stored as the filled rectangles that cover it, so the app draws it at any whole scale with `kode_fill_rect()` and carries no image file and no font.
+- **The lettering** is Tektur ExtraBold drawn nine pixels high, which gives both names the same blocky letters.
 
 ## Credits and licence
 
 Hop and Rain is an independent project by Schematrix.
 
 - Built on the [kode SDK](https://github.com/kodediy/kode-sdk) and started from the [kode app template](https://github.com/kodediy/kode-app-template), both by Kode. Kode, Kode Dot and kodeOS are their trademarks.
-- The large letters are drawn from [Tektur](https://github.com/hyvyys/Tektur), Copyright 2023 The Tektur Project Authors, under the SIL Open Font License 1.1.
+- The lettering is drawn from [Tektur](https://github.com/hyvyys/Tektur), Copyright 2023 The Tektur Project Authors, under the SIL Open Font License 1.1.
 
 GPL-3.0-or-later. See `LICENSE` and `NOTICE.md`.

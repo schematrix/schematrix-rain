@@ -28,7 +28,7 @@ This licence gives no right to use the names Kode, Kode Dot, kodeOS and Kody, or
 
 ## The lettering
 
-`main/schematrix_art.h` holds the letters of SCHEMATRIX drawn from Tektur ExtraBold and stored as rectangles. Tektur is Copyright 2023 The Tektur Project Authors (https://www.github.com/hyvyys/Tektur), under the SIL Open Font License, version 1.1.
+`main/game_art.h` holds the letters of the game drawn from Tektur ExtraBold at nine pixels high and stored as rectangles. Tektur is Copyright 2023 The Tektur Project Authors (https://www.github.com/hyvyys/Tektur), under the SIL Open Font License, version 1.1.
 
 ## The SDK
 
