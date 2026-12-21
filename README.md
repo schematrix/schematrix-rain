@@ -3,7 +3,7 @@
 Fifteen small games with one owl, for the Kode Dot, made by Schematrix. Play them as a story, level after level, or pick any one from the menu and play it in full.
 
 <p align="center">
-  <img src="docs/screens.png" alt="Eighteen screens: the first menu, the games menu, the fifteen games and the last screen" width="100%">
+  <img src="docs/screens.png" alt="Twenty screens: the first menu, the games menu, the opening film, the fifteen games, a scene between two levels and the last scene at home" width="100%">
 </p>
 
 The picture comes from a simulation of the game on a computer.
