@@ -1,4 +1,4 @@
-# Licences of Hop and Rain
+# Licences of Retro Owl
 
 This file says which licence applies to this repository.
 
